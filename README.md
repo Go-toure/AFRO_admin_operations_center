@@ -126,6 +126,8 @@ engine/                   admin.py, add_coadmin_columns.py, publish_admin_data.p
 tools/seed_store.py       one-time copy of the PC's backups, runs and inputs into the SharePoint folder
 tools/make_user.py        makes a user entry (name, role, hashed key)
 tools/sync_engine.py      copies the engine (--strip-links for this public repository); --check-public scans for links, paths, secrets
+tools/why_rejected.py     why a submitted file was blocked, held or partly left out, and the fix; --country X --trace follows each scope round
+                          through the live file, the dashboard input and the intake (read only; --diagnose opens the submitted files)
 tests/fake_graph.py       fake SharePoint (Graph) for testing
 ```
 
