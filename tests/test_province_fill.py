@@ -49,6 +49,20 @@ class ProvinceFill(unittest.TestCase):
         live = pd.DataFrame({"Country": ["MALAWI"], "Province": ["EASTERN"], "District": ["NEW DISTRICT"]})
         self.assertEqual(b.fill_missing_province(frame([None], ["New district"]), geo(), live)[0][0], "EASTERN")
 
+    def test_na_is_a_placeholder_not_a_province(self):
+        out = b.fill_missing_province(frame(["NA", "n/a", "-"], ["Karonga", "Zomba", "Lilongwe"]), geo())
+        self.assertEqual([out[i][0] for i in (0, 1, 2)], ["NORTHERN", "SOUTHERN", "CENTRAL"])
+
+    def test_na_in_the_live_file_is_never_the_answer(self):
+        live = pd.DataFrame({"Country": ["MALAWI", "MALAWI"], "Province": ["NA", "NA"], "District": ["NEW DISTRICT", "NEW DISTRICT"]})
+        self.assertEqual(b.fill_missing_province(frame([None], ["New district"]), geo(), live), {})
+
+    def test_second_pass_has_nothing_to_do(self):
+        d = frame(["NA", None], ["Karonga", "Zomba"])
+        for i, (p_, _) in b.fill_missing_province(d, geo(), d).items():
+            d.at[i, "Province"] = p_
+        self.assertEqual(b.fill_missing_province(d, geo(), d), {})
+
 
 if __name__ == "__main__":
     unittest.main()
