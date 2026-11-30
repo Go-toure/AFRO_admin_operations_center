@@ -80,3 +80,34 @@ class Downgrade(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TotalPopulation(unittest.TestCase):
+    def frame(self, tp, pop, vacc):
+        P = pd.DataFrame({"TotPop": [tp], "PopPolio": [pop], "TotalNbrVaccPolio": [vacc]})
+        P["_src_row"], P["_sheet"] = 2, None
+        return P
+
+    def test_empty_total_population(self):
+        P = self.frame(None, None, 1000)
+        self.assertEqual(sm.fill_missing_total_pop(P, sm.Notes()), 1)
+        self.assertEqual((P.at[0, "TotPop"], P.at[0, "PopPolio"]), (5000, 1000))
+
+    def test_zero_total_population(self):
+        P = self.frame(0, 0, 200)
+        sm.fill_missing_total_pop(P, sm.Notes())
+        self.assertEqual((P.at[0, "TotPop"], P.at[0, "PopPolio"]), (1000, 200))
+
+    def test_a_target_the_file_gives_is_kept(self):
+        P = self.frame(None, 900, 1000)
+        sm.fill_missing_total_pop(P, sm.Notes())
+        self.assertEqual((P.at[0, "TotPop"], P.at[0, "PopPolio"]), (5000, 900))
+
+    def test_a_total_population_the_file_gives_is_kept(self):
+        P = self.frame(7000, None, 1000)
+        self.assertEqual(sm.fill_missing_total_pop(P, sm.Notes()), 0)
+        self.assertEqual(P.at[0, "TotPop"], 7000)
+
+    def test_nothing_vaccinated_nothing_filled(self):
+        P = self.frame(None, None, 0)
+        self.assertEqual(sm.fill_missing_total_pop(P, sm.Notes()), 0)
