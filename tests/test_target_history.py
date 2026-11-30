@@ -111,3 +111,18 @@ class TotalPopulation(unittest.TestCase):
     def test_nothing_vaccinated_nothing_filled(self):
         P = self.frame(None, None, 0)
         self.assertEqual(sm.fill_missing_total_pop(P, sm.Notes()), 0)
+
+
+class BuildTotalPopulationRule(unittest.TestCase):
+    """The same rule for the live data, in the build (add_coadmin_columns.total_pop_rule)."""
+
+    def test_cells(self):
+        d = pd.DataFrame({"TotPop": [None, 0, 7000, None], "PopPolio": [None, 500, None, 900], "TotalNbrVaccPolio": [1000, 200, 50, 0]})
+        out = b.total_pop_rule(d)
+        self.assertEqual([(i, c, n) for i, c, _, n in out], [(0, "TotPop", 5000), (0, "PopPolio", 1000), (1, "TotPop", 1000)])
+
+    def test_once_filled_nothing_more_to_do(self):
+        d = pd.DataFrame({"TotPop": [None], "PopPolio": [None], "TotalNbrVaccPolio": [1000]})
+        for i, c, _, n in b.total_pop_rule(d):
+            d.at[i, c] = n
+        self.assertEqual(b.total_pop_rule(d), [])
