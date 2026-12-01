@@ -600,9 +600,12 @@ def server(input, output, session):
         return wgrid("p_skip")
 
     # ---------------------------------------------------------------- pending admin data
-    PEND_SHEETS = {"Pending_now": "Pending now: nothing received, ask the country", "Check_other_name": "To check: the data may be under another campaign name",
+    PEND_SHEETS = {"Pending_review": "The list above (the executive review's definition): Due, Not due, old, not in scope",
+                   "Pending_districts": "Districts still missing, by round (Due and Not due rounds)", "Older_partial": "Older rounds, partly received (reference)",
+                   "Held_not_pending": "Rounds on hold or test campaigns with no data (not pending)",
+                   "Pending_now": "Pending now: nothing received, ask the country", "Check_other_name": "To check: the data may be under another campaign name",
                    "Date_differs_in_live": "In the live file, but at another date", "Received_not_in_live": "Received in a file, not in the live file yet",
-                   "Not_yet_due": "Not yet due (started less than 15 days ago)", "Resolved": "Resolved: the data arrived",
+                   "Not_yet_due": "Lookup view: not yet due (started less than 15 days ago)", "Resolved": "Resolved: the data arrived",
                    "Closed": "Closed by a person", "Older_rounds_no_data": "Older rounds with no data (reference)"}
 
     def pend_df(name):
@@ -647,10 +650,14 @@ def server(input, output, session):
                 except Exception:
                     cy = "All"
             ui.update_select("p_year", choices=["All"] + years, selected=cy if cy in years else "All")
-        pend = pa.get("Pending_now")
+        pend = pa.get("Pending_review")
+        if pend is None:
+            pend = pa.get("Pending_now")
         choices = {}
         if pend is not None and len(pend):
             for _, r in pend.iterrows():
+                if "Status" in r.index and str(r["Status"]) not in ("Due", "Not due", "Old: confirm closed", "Not in scope yet", "To check: district names differ"):
+                    continue
                 choices[wiring_view.round_key(r)] = "%s | %s | %s (planned %s)" % (r["Country"], r["Campaign"], r["Round"], str(r["Planned_start"])[:10])
         ui.update_select("w_round", choices=choices)
 
@@ -694,15 +701,16 @@ def server(input, output, session):
             return ui.p("No pending list yet: run 'Inspect the submissions' or 'Refresh the pending list'.", class_="note")
         v = pview_filtered()
         cnt = lambda s_: int((v["Status"] == s_).sum()) if len(v) else 0
-        delay = pd.to_numeric(v["Delay (days past due)"], errors="coerce").max() if len(v) else None
         n = lambda k: len(pa.get(k, []))
-        longest = ("longest delay: %d days past due" % delay) if delay is not None and delay == delay else "nothing received: ask the country"
+        delay = pd.to_numeric(v["Delay (days past due)"], errors="coerce").max() if len(v) else None
+        longest = ("longest delay: %d days past due" % delay) if delay is not None and delay == delay else "round started more than 14 days ago"
+        chk = cnt("To check: district names differ") + cnt("To check: other campaign name") + cnt("Other date in live")
         return ui.layout_columns(
-            tile("Pending", str(cnt("Pending")), longest),
-            tile("Not due yet", str(cnt("Not due yet")), "started less than 15 days ago"),
-            tile("To check", str(cnt("To check")), "may be under another campaign name"),
-            tile("Other date in live", str(cnt("Other date in live")), "campaign and round are there"),
+            tile("Due", str(cnt("Due")), longest),
+            tile("Not due", str(cnt("Not due")), "started within the last 14 days"),
+            tile("To check", str(chk), "district names, other campaign name or date"),
             tile("Received, not in live", str(cnt("Received, not in live")), "held back or already there"),
+            tile("Not in scope / old", "%d / %d" % (cnt("Not in scope yet"), cnt("Old: confirm closed")), "the lookup lists them, the scope does not / confirm closed"),
             tile("Resolved / closed", "%d / %d" % (n("Resolved"), n("Closed")), "all time, not filtered"),
             col_widths=[4, 4, 4, 4, 4, 4])
 
@@ -719,7 +727,7 @@ def server(input, output, session):
         if len(v) == 0 or "Next step" not in v.columns:
             return ui.div()
         items = []
-        for st in ["Pending", "Not due yet", "To check", "Other date in live", "Received, not in live"]:
+        for st in wiring_view.REVIEW_STATUSES:
             notes = sorted({str(x) for x in v.loc[v["Status"] == st, "Next step"].dropna() if str(x).strip() and str(x) != "None"})
             if notes:
                 items.append(ui.p(ui.strong(st + ": "), " ".join(notes), class_="note", style="margin:2px 0;"))
@@ -737,7 +745,7 @@ def server(input, output, session):
         try:
             sheet = input.p_sheet()
         except Exception:
-            sheet = "Pending_now"
+            sheet = "Pending_review"
         df = pend_df(sheet)
         if len(df) == 0:
             return render.DataGrid(pd.DataFrame({"": ["nothing"]}), width="100%")
@@ -1950,12 +1958,14 @@ def server(input, output, session):
                                  col_widths=[6, 6])),
                     id="tabs_cycle")),
                 ui.nav_panel("Pending admin data",
-                             ui.p("The rounds of the lookup (GPEI) whose admin data are not in the live file 15 days after their planned start date. "
-                                  "Read from the last inspection; 'Refresh the pending list' rebuilds it from the newest live file. Nothing is sent to the countries.",
+                             ui.p("Rounds of the scope that have started and whose admin data are not complete in the live file: the same definition as the executive review "
+                                  "(a district counts when it has no admin record with a vaccinated figure; rounds on hold are left out). Due = the round started more than 14 days ago, "
+                                  "Not due = within 14 days; a round still incomplete after 90 days is 'Old: confirm closed'. Read from the last inspection; "
+                                  "'Refresh the pending list' rebuilds it from the newest live file. Nothing is sent to the countries.",
                                   class_="note"),
                              ui.layout_columns(
                                  ui.input_select("p_country", "Country", choices=["All"], width="100%"),
-                                 ui.input_select("p_status", "Status", choices=["All", "Pending", "Not due yet", "To check", "Other date in live", "Received, not in live"], width="100%"),
+                                 ui.input_select("p_status", "Status", choices=["All"] + wiring_view.REVIEW_STATUSES, width="100%"),
                                  ui.input_select("p_year", "Year of the start date", choices=["All"], width="100%"),
                                  ui.input_select("p_month", "Month", choices=["All"] + MONTHS, width="100%"),
                                  ui.input_numeric("p_last", "Last X months (0 = all)", 0, min=0, max=120, width="100%"),
@@ -1969,13 +1979,13 @@ def server(input, output, session):
                                     style="margin:10px 0 14px;"),
                              ui.accordion(
                                  ui.accordion_panel("Other lists (pending now, to check, resolved, closed, older rounds, lookup issues ...)",
-                                                    ui.input_select("p_sheet", "Show", choices=PEND_SHEETS, selected="Pending_now", width="100%"),
+                                                    ui.input_select("p_sheet", "Show", choices=PEND_SHEETS, selected="Pending_review", width="100%"),
                                                     ui.output_data_frame("p_table")),
                                  ui.accordion_panel("By country", ui.output_data_frame("p_bycountry")),
                                  ui.accordion_panel("Close a round",
                                                     ui.p("A round that did not take place, or whose data are not expected, can be closed: it leaves this list and the country "
                                                          "feedback. The decision is kept in the SharePoint folder. Operators only.", class_="note"),
-                                                    ui.input_select("w_round", "Round (from 'Pending now')", choices={}, width="100%"),
+                                                    ui.input_select("w_round", "Round (from the list above)", choices={}, width="100%"),
                                                     ui.input_text("w_note", "Why (kept with the decision)", width="100%"),
                                                     ui.input_action_button("w_close", "Close this round", class_="btn-outline-danger")),
                                  id="p_more", open=False, class_="mt-3")),

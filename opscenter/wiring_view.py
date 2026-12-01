@@ -28,8 +28,11 @@ def _lines(raw):
 
 STATUS_OF = [("Pending_now", "Pending"), ("Not_yet_due", "Not due yet"), ("Check_other_name", "To check"),
              ("Date_differs_in_live", "Other date in live"), ("Received_not_in_live", "Received, not in live")]
-VIEW_COLUMNS = ["Country", "Response", "Round", "Start date", "End date", "Days since start", "Delay (days past due)", "Due in (days)", "Status",
+VIEW_COLUMNS = ["Country", "Response", "Round", "Start date", "End date", "Days since start", "Delay (days past due)", "Due in (days)", "Status", "Districts pending",
                 "Vaccines", "Live file", "Next step"]
+# statuses of the review view (sheet Pending_review: the same definition as the executive review), in the order they are listed
+REVIEW_STATUSES = ["Due", "Not due", "To check: district names differ", "To check: other campaign name", "Other date in live", "Received, not in live",
+                   "Not in scope yet", "Old: confirm closed"]
 GRID_COLUMNS = [c for c in VIEW_COLUMNS if c not in ("Next step", "Due in (days)")]   # the next step is shown once as a note under the table
 
 
@@ -57,6 +60,24 @@ def pending_view(pa, ends):
     the days since the start, the delay past the due date, and the status. `_start` (a date) is for the filters."""
     today = pd.Timestamp.now().normalize()
     rows = []
+    rv = pa.get("Pending_review")
+    if rv is not None:
+        # the list of the executive review: districts of the scope with no admin record, Due / Not due (see engine/submissions.py, pending_scope)
+        def num(v):
+            v = pd.to_numeric(v, errors="coerce")
+            return "" if pd.isna(v) else int(v)
+        for _, r in rv.iterrows():
+            rn = _round_no(r.get("Round"))
+            start = pd.to_datetime(r.get("Planned_start"), errors="coerce")
+            dp, ds = num(r.get("Districts_pending")), num(r.get("Districts_in_scope"))
+            rows.append({"Country": r.get("Country"), "Response": r.get("Campaign"), "Round": ("Rnd%d" % rn) if rn is not None else r.get("Round"),
+                         "Start date": start.strftime("%Y-%m-%d") if pd.notna(start) else "",
+                         "End date": ends.get((str(r.get("Campaign")).strip(), rn), ""),
+                         "Days since start": num(r.get("Days_since_start")), "Delay (days past due)": num(r.get("Days_overdue")), "Due in (days)": num(r.get("Days_to_due")),
+                         "Status": r.get("Status"), "Districts pending": ("%s of %s" % (dp, ds)) if dp != "" and ds != "" else "",
+                         "Vaccines": r.get("Vaccines"), "Live file": r.get("Live_file"), "Next step": r.get("Next_step"), "_start": start})
+        out = pd.DataFrame(rows, columns=VIEW_COLUMNS + ["_start"])
+        return out.sort_values("_start", ascending=False).reset_index(drop=True) if len(out) else out
     for sheet, label in STATUS_OF:
         df = pa.get(sheet)
         if df is None or not len(df):
@@ -76,7 +97,7 @@ def pending_view(pa, ends):
                          "End date": ends.get((str(r.get("Campaign")).strip(), rn), ""),
                          "Days since start": num(since), "Delay (days past due)": num(r.get("Days_overdue")) if label != "Not due yet" else "",
                          "Due in (days)": num(r.get("Days_to_due")) if label == "Not due yet" else "", "Status": label,
-                         "Vaccines": r.get("Vaccines"), "Live file": r.get("Live_file"), "Next step": r.get("Next_step"), "_start": start})
+                         "Vaccines": r.get("Vaccines"), "Live file": r.get("Live_file"), "Next step": r.get("Next_step"), "_start": start, "Districts pending": ""})
     out = pd.DataFrame(rows, columns=VIEW_COLUMNS + ["_start"])
     return out.sort_values("_start", ascending=False).reset_index(drop=True) if len(out) else out
 
