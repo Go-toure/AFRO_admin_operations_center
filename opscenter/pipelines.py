@@ -284,6 +284,13 @@ def make_all(dup="none", scope_mode="due"):
         need(ctx, ctx.user["role"] == "operator", "Only operators can publish.")
         admin_ok(ctx, "publish")
         last_step_cleanup(ctx)
+        if config.SUBMISSIONS_URL:
+            # the pending list was written by the inspection, BEFORE this build: it compared the rounds with the old live file. Rebuild it (and the country
+            # feedback that reads it) against the file that was just published, as the autopilot does in its step 7 (1 Dec 2026: the tab Pending admin data was out of date)
+            ctx.emit("=== Last: refresh the pending list and the feedback against the new live file ===")
+            step_backup(ctx)
+            admin_ok(ctx, "submissions", "pending", "--no-pull")
+            admin_ok(ctx, "submissions", "feedback", "--no-pull")
     return p
 
 
