@@ -20,7 +20,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--from-backup-tool", default=str(HERE.parent / "SharePoint_version_backup"))
     ap.add_argument("--from-engine", default=str(HERE.parent / "Admin_data_coadministration"))
-    ap.add_argument("--from-scope", default=str(HERE.parent / "scope"))
+    ap.add_argument("--from-scope", default=str(HERE.parent / ("refresh_dash_inputs" if (HERE.parent / "refresh_dash_inputs").is_dir() else "scope")))
     ap.add_argument("--force", action="store_true", help="replace an existing .env")
     a = ap.parse_args()
     out = HERE / ".env"
